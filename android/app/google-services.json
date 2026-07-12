@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "609043878684",
+    "firebase_url": "https://hybrid-energy-7e9ea-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "hybrid-energy-7e9ea",
+    "storage_bucket": "hybrid-energy-7e9ea.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:609043878684:android:5dad3689ee4f399f74a0d9",
+        "android_client_info": {
+          "package_name": "com.example.pompa_dashboard_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBA7w2BJMBrS4VgkWVymUJTdasfHUaVWro"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
