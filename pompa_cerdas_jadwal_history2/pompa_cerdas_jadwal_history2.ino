@@ -1,12 +1,12 @@
 #include <Wire.h>
 #include <Adafruit_ADS1X15.h>
-#include <ESP8266WiFi.h>
+#include <WiFi.h>
 #include <WiFiManager.h>
 #include <PubSubClient.h>
 #include <Adafruit_INA219.h>
 #include <Servo.h>
-#include <ESP8266HTTPClient.h>
-#include <WiFiClientSecureBearSSL.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 
@@ -47,7 +47,7 @@ const char* FIREBASE_HOST = "hybrid-energy-7e9ea-default-rtdb.asia-southeast1.fi
 // Kosongkan ("") jika rules sudah diset public untuk testing.
 const char* FIREBASE_AUTH = "";
 
-BearSSL::WiFiClientSecure httpsClient;   // instance tunggal, dipakai ulang (hemat heap)
+WiFiClientSecure httpsClient;   // instance tunggal, dipakai ulang (hemat heap)
 
 String firebaseUrl(const String &path) {
   String url = "https://" + String(FIREBASE_HOST) + path + ".json";
@@ -58,14 +58,16 @@ String firebaseUrl(const String &path) {
 }
 
 // ==========================================
-// PIN DEFINISI
+// PIN DEFINISI (ESP32 GPIO)
 // ==========================================
-#define POMPA_TANDON    D5
-#define TRIG            D6
-#define ECHO            D7
-#define RELAY_PEMBERSIH D4
-#define POMPA_PENYIRAMAN D3
-#define PIN_SERVO       D8
+// Gunakan GPIO numbers yang aman untuk ESP32 DevKit V1
+// Sesuaikan dengan wiring aktual pada hardware Anda
+#define POMPA_TANDON    18  // GPIO 18 (D5 pada ESP8266)
+#define TRIG            19  // GPIO 19 (D6 pada ESP8266)
+#define ECHO            21  // GPIO 21 (D7 pada ESP8266)
+#define RELAY_PEMBERSIH 17  // GPIO 17 (D4 pada ESP8266)
+#define POMPA_PENYIRAMAN 16 // GPIO 16 (D3 pada ESP8266)
+#define PIN_SERVO       22  // GPIO 22 (D8 pada ESP8266)
 #define MAX_JADWAL_ENTRIES 15
 
 // ==========================================
@@ -142,9 +144,6 @@ int jadwalPembersihCount = 0;
 unsigned long lastScheduleFetch = 0;
 int scheduleFetchIndex = 0;
 
-ScheduleData scheduleTandon, schedulePembersih, schedulePenyiraman;
-unsigned long lastScheduleFetch = 0;
-
 // ==========================================
 // WAKTU (NTP)
 // ==========================================
@@ -158,6 +157,19 @@ bool getLocalHM(int &hour, int &minute) {
   time_t now = time(nullptr);
   if (now < 1700000000UL) return false;  // belum sinkron NTP (epoch masih kecil)
   struct tm *t = gmtime(&now);            // configTime sudah menambahkan offset WIB
+  hour = t->tm_hour;
+  minute = t->tm_min;
+  return true;
+}
+
+// Mengembalikan true jika waktu sudah tersinkron dan mengisi year/month/day/hour/minute (WIB)
+bool getLocalYMDHM(int &year, int &month, int &day, int &hour, int &minute) {
+  time_t now = time(nullptr);
+  if (now < 1700000000UL) return false;  // belum sinkron NTP
+  struct tm *t = gmtime(&now);            // configTime sudah menambahkan offset WIB
+  year = t->tm_year + 1900;
+  month = t->tm_mon + 1;
+  day = t->tm_mday;
   hour = t->tm_hour;
   minute = t->tm_min;
   return true;
@@ -187,25 +199,6 @@ bool isWithinJadwalList(JadwalEntry *list, int count) {
   }
   return false;  // tidak ada entri untuk hari ini yang cocok jam-nya
 }
-// bool isWithinSchedule(const ScheduleData &s) {
-//   if (!s.enabled) return false;
-
-//   int hh, mm;
-//   if (!getLocalHM(hh, mm)) return false;  // jangan aktifkan kalau waktu belum sinkron
-
-//   int nowMinutes = hh * 60 + mm;
-//   int onMinutes  = s.onHour * 60 + s.onMinute;
-//   int offMinutes = s.offHour * 60 + s.offMinute;
-
-//   if (onMinutes == offMinutes) return false;  // durasi 0 = invalid
-
-//   if (onMinutes < offMinutes) {
-//     return nowMinutes >= onMinutes && nowMinutes < offMinutes;
-//   } else {
-//     // jadwal melewati tengah malam, misal ON 23:00 - OFF 05:00
-//     return nowMinutes >= onMinutes || nowMinutes < offMinutes;
-//   }
-// }
 
 // Ambil satu node jadwal dari Firebase
 bool fetchJadwalList(const String &path, JadwalEntry *out, int &countOut, int maxCount) {
@@ -250,36 +243,6 @@ bool fetchJadwalList(const String &path, JadwalEntry *out, int &countOut, int ma
   https.end();
   return ok;
 }
-// bool fetchSchedule(const String &path, ScheduleData &out) {
-//   if (WiFi.status() != WL_CONNECTED) return false;
-
-//   HTTPClient https;
-//   if (!https.begin(httpsClient, firebaseUrl(path))) return false;
-//   https.setTimeout(5000);   // batasi maksimal 5 detik blocking, jangan sampai menggantung lama
-
-//   int code = https.GET();
-//   bool ok = false;
-
-//   if (code == HTTP_CODE_OK) {
-//     String body = https.getString();
-//     StaticJsonDocument<256> doc;
-//     DeserializationError err = deserializeJson(doc, body);
-//     if (!err && !doc.isNull()) {
-//       out.enabled   = doc["enabled"]   | false;
-//       out.onHour    = doc["onHour"]    | 0;
-//       out.onMinute  = doc["onMinute"]  | 0;
-//       out.offHour   = doc["offHour"]   | 0;
-//       out.offMinute = doc["offMinute"] | 0;
-//       ok = true;
-//     }
-//   }
-//   https.end();
-//   return ok;
-// }
-
-// Round-robin index: memastikan maksimal HANYA 1 panggilan HTTPS blocking per siklus,
-// supaya tidak menumpuk 3 request sekaligus dan berisiko memutus koneksi MQTT.
-int scheduleFetchIndex = 0;
 
 void updateSemuaJadwal() {
   unsigned long now = millis();
@@ -498,7 +461,7 @@ void kontrolTandon() {
   } else if (tandonMode == "MANUAL") {
     statusTandon = setPump(POMPA_TANDON, tandonRequest);
   } else if (tandonMode == "SCHEDULE") {
-    tandonRequest = isWithinSchedule(scheduleTandon);
+    tandonRequest = isWithinJadwalList(jadwalTandon, jadwalTandonCount);
     statusTandon = setPump(POMPA_TANDON, tandonRequest);
   }
 
@@ -549,7 +512,7 @@ void kontrolPembersih() {
     lastPembersihRequest = pembersihRequest;
 
   } else if (pembersihMode == "SCHEDULE") {
-    bool active = isWithinSchedule(schedulePembersih);
+    bool active = isWithinJadwalList(jadwalPembersih, jadwalPembersihCount);
     if (active && !schedulePembersihActiveLast && !pembersihRunning) {
       jalankanSiklusPembersih();
     }
@@ -664,7 +627,6 @@ void setup() {
 
   // TLS untuk request ke Firebase - setInsecure() = skip validasi sertifikat (cukup utk testing)
   httpsClient.setInsecure();
-  httpsClient.setBufferSizes(1024, 1024);   // kurangi pemakaian RAM dibanding default 16KB
 
   setupTime();   // sinkronisasi NTP untuk kebutuhan jadwal
 
