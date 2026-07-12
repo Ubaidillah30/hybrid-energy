@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Hybrid Energy — Dashboard App (Flutter + Firebase Realtime Database)
 
 Aplikasi monitoring Turbine, Solar Panel, Baterai, Tandon Air, serta History & Jadwal
