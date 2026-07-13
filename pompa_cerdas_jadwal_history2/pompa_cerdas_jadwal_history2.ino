@@ -4,7 +4,7 @@
 #include <WiFiManager.h>
 #include <PubSubClient.h>
 #include <Adafruit_INA219.h>
-#include <Servo.h>
+#include <ESP32Servo.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
@@ -175,7 +175,7 @@ bool getLocalYMDHM(int &year, int &month, int &day, int &hour, int &minute) {
   return true;
 }
 
-bool isWithinJadwalList(JadwalEntry *list, int count) {
+bool isWithinJadwalList(struct JadwalEntry*list, int count) {
   int yy, mo, dd, hh, mm;
   if (!getLocalYMDHM(yy, mo, dd, hh, mm)) return false;  // waktu belum sinkron
 

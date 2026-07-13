@@ -3,11 +3,11 @@ import 'dart:convert';
 /// Status aktual sebuah pompa, dikirim device lewat topic
 /// `pompa-cerdas/<pompa>/status`, contoh payload:
 /// ```json
-/// {"status":"ON","result":"SUCCES","reason":"-"}
+/// {"status":"ON","result":"SUCCESS","reason":"-"}
 /// ```
 class PumpStatus {
   final bool isOn;
-  final String result; // "SUCCES" / "REJECTED"
+  final String result; // "SUCCESS" / "REJECTED"
   final String reason; // "LOW_BATTERY" / "OVERLOAD" / "TANK_FULL" / "-"
 
   const PumpStatus({
