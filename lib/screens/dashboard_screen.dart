@@ -23,6 +23,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   StreamSubscription<PumpStatus>? _tandonSub;
   StreamSubscription<PumpStatus>? _pembersihSub;
   StreamSubscription<PumpStatus>? _penyiramanSub;
+  StreamSubscription<PumpStatus>? _lampuSub;
 
   // ==== Buffer realtime untuk grafik (diisi tiap ada data MQTT baru) ====
   final Map<String, List<double>> _buffers = {
@@ -64,6 +65,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _penyiramanMode = PompaMode.penyiramanManual;
   String? _penyiramanWarning;
 
+  bool _lampuOn = false;
+  String _lampuMode = PompaMode.lampuManual;
+  String? _lampuWarning;
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +76,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _tandonSub = _mqtt.tandonStatusStream.listen((s) => _onStatus('tandon', s));
     _pembersihSub = _mqtt.pembersihStatusStream.listen((s) => _onStatus('pembersih', s));
     _penyiramanSub = _mqtt.penyiramanStatusStream.listen((s) => _onStatus('penyiraman', s));
+    _lampuSub = _mqtt.lampuStatusStream.listen((s) => _onStatus('lampu', s));
   }
 
   @override
@@ -79,6 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _tandonSub?.cancel();
     _pembersihSub?.cancel();
     _penyiramanSub?.cancel();
+    _lampuSub?.cancel();
     super.dispose();
   }
 
@@ -119,6 +126,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         case 'penyiraman':
           _penyiramanOn = status.isOn;
           _penyiramanWarning = status.ditolak ? status.reasonText : null;
+          break;
+        case 'lampu':
+          _lampuOn = status.isOn;
+          _lampuWarning = status.ditolak ? status.reasonText : null;
           break;
       }
     });
@@ -319,15 +330,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
           title: 'Pompa Distribusi Penyiraman',
           icon: Icons.grass,
           isOn: _penyiramanOn,
-          manualEnabled: _penyiramanMode == PompaMode.penyiramanManual ||
-              _penyiramanMode == PompaMode.penyiramanRequest,
+          manualEnabled: _penyiramanMode == PompaMode.penyiramanManual,
           onToggle: (v) {
             setState(() => _penyiramanOn = v);
             _mqtt.setPenyiraman(v);
           },
           modeOptions: const [
             ModeOption(PompaMode.penyiramanManual, 'Manual'),
-            ModeOption(PompaMode.penyiramanRequest, 'Request'),
+            ModeOption(PompaMode.penyiramanJadwal, 'Jadwal'),
           ],
           selectedMode: _penyiramanMode,
           onModeChanged: (m) {
@@ -335,6 +345,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _mqtt.setPenyiramanMode(m);
           },
           warningText: _penyiramanWarning,
+        ),
+        const SizedBox(height: 12),
+
+        // ================= KONTROL: LAMPU PENERANGAN =================
+        PumpControlCard(
+          title: 'Lampu Penerangan 12V',
+          icon: Icons.lightbulb_outline,
+          isOn: _lampuOn,
+          manualEnabled: _lampuMode == PompaMode.lampuManual,
+          onToggle: (v) {
+            setState(() => _lampuOn = v);
+            _mqtt.setLampu(v);
+          },
+          modeOptions: const [
+            ModeOption(PompaMode.lampuManual, 'Manual'),
+            ModeOption(PompaMode.lampuJadwal, 'Jadwal'),
+          ],
+          selectedMode: _lampuMode,
+          onModeChanged: (m) {
+            setState(() => _lampuMode = m);
+            _mqtt.setLampuMode(m);
+          },
+          warningText: _lampuWarning,
         ),
         const SizedBox(height: 12),
 

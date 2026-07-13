@@ -93,6 +93,8 @@ class _HistoryTab extends StatelessWidget {
         SizedBox(height: 12),
         _HistoryCard(device: 'penyiraman', title: 'RIWAYAT PENYIRAMAN', icon: Icons.grass_outlined),
         SizedBox(height: 12),
+        _HistoryCard(device: 'lampu', title: 'RIWAYAT LAMPU PENERANGAN', icon: Icons.lightbulb_outlined),
+        SizedBox(height: 12),
         _HistoryCard(device: 'alarm', title: 'RIWAYAT PENOLAKAN (ALARM)', icon: Icons.warning_amber_outlined),
       ],
     );
@@ -226,6 +228,18 @@ class _JadwalTab extends StatelessWidget {
           device: 'pembersih',
           title: 'JADWAL PEMBERSIH PANEL',
           icon: Icons.cleaning_services,
+        ),
+        SizedBox(height: 12),
+        _JadwalListCard(
+          device: 'penyiraman',
+          title: 'JADWAL PENYIRAMAN',
+          icon: Icons.grass,
+        ),
+        SizedBox(height: 12),
+        _JadwalListCard(
+          device: 'lampu',
+          title: 'JADWAL LAMPU PENERANGAN',
+          icon: Icons.lightbulb,
         ),
         SizedBox(height: 12),
         _JadwalInfoNote(),

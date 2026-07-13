@@ -32,14 +32,22 @@ class FirebaseService {
 
   Stream<List<JadwalItem>> streamJadwalPompa() => _streamJadwal('jadwal_pompa');
   Stream<List<JadwalItem>> streamJadwalPembersih() => _streamJadwal('jadwal_pembersih');
+  Stream<List<JadwalItem>> streamJadwalPenyiraman() => _streamJadwal('jadwal_penyiraman');
+  Stream<List<JadwalItem>> streamJadwalLampu() => _streamJadwal('jadwal_lampu');
 
   Future<void> addJadwalPompa(JadwalItem item) => _pushJadwal('jadwal_pompa', item);
   Future<void> addJadwalPembersih(JadwalItem item) => _pushJadwal('jadwal_pembersih', item);
+  Future<void> addJadwalPenyiraman(JadwalItem item) => _pushJadwal('jadwal_penyiraman', item);
+  Future<void> addJadwalLampu(JadwalItem item) => _pushJadwal('jadwal_lampu', item);
 
   Future<void> deleteJadwalPompa(String key) =>
       _root.child('jadwal_pompa/$key').remove();
   Future<void> deleteJadwalPembersih(String key) =>
       _root.child('jadwal_pembersih/$key').remove();
+  Future<void> deleteJadwalPenyiraman(String key) =>
+      _root.child('jadwal_penyiraman/$key').remove();
+  Future<void> deleteJadwalLampu(String key) =>
+      _root.child('jadwal_lampu/$key').remove();
 
   Stream<List<JadwalItem>> _streamJadwal(String path) {
     return _jadwalStreamCache.putIfAbsent(path, () {
@@ -73,7 +81,7 @@ class FirebaseService {
 
   final Map<String, Stream<List<HistoryEvent>>> _historyStreamCache = {};
 
-  /// [device] = 'tandon' | 'pembersih' | 'penyiraman' | 'alarm'
+  /// [device] = 'tandon' | 'pembersih' | 'penyiraman' | 'lampu' | 'alarm'
   Stream<List<HistoryEvent>> streamHistory(String device) {
     return _historyStreamCache.putIfAbsent(device, () {
       return _root.child('history/$device').onValue.map((event) {

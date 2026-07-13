@@ -39,6 +39,10 @@ const char* topic_penyiraman_set = "pompa-cerdas/penyiraman/set";
 const char* topic_penyiraman_status = "pompa-cerdas/penyiraman/status";
 const char* topic_penyiraman_mode = "pompa-cerdas/penyiraman/mode";
 
+const char* topic_lampu_set = "pompa-cerdas/lampu/set";
+const char* topic_lampu_status = "pompa-cerdas/lampu/status";
+const char* topic_lampu_mode = "pompa-cerdas/lampu/mode";
+
 // ==========================================
 // FIREBASE REALTIME DATABASE
 // ==========================================
@@ -67,6 +71,7 @@ String firebaseUrl(const String &path) {
 #define ECHO            21  // GPIO 21 (D7 pada ESP8266)
 #define RELAY_PEMBERSIH 17  // GPIO 17 (D4 pada ESP8266)
 #define POMPA_PENYIRAMAN 16 // GPIO 16 (D3 pada ESP8266)
+#define RELAY_LAMPU     23  // GPIO 23 untuk lampu penerangan 12V
 #define PIN_SERVO       22  // GPIO 22 (D8 pada ESP8266)
 #define MAX_JADWAL_ENTRIES 15
 
@@ -97,20 +102,24 @@ int batteryPercent = 0;
 String statusTandon     = "{\"status\":\"OFF\",\"result\":\"-\",\"reason\":\"-\"}";
 String statusPembersih  = "{\"status\":\"OFF\",\"result\":\"-\",\"reason\":\"-\"}";
 String statusPenyiraman = "{\"status\":\"OFF\",\"result\":\"-\",\"reason\":\"-\"}";
+String statusLampu      = "{\"status\":\"OFF\",\"result\":\"-\",\"reason\":\"-\"}";
 
 String lastStatusTandon = "";
 String lastStatusPembersih = "";
 String lastStatusPenyiraman = "";
+String lastStatusLampu = "";
 
 // Mode operasi (String)
 String tandonMode      = "MANUAL";   // AUTO | MANUAL | SCHEDULE
 String pembersihMode   = "MANUAL";   // MANUAL | SCHEDULE
-String penyiramanMode  = "MANUAL";   // MANUAL | REQUEST | SCHEDULE
+String penyiramanMode  = "MANUAL";   // MANUAL | SCHEDULE
+String lampuMode       = "MANUAL";   // MANUAL | SCHEDULE
 
 // Request dari MQTT (boolean)
 bool tandonRequest     = false;
 bool pembersihRequest  = false;
 bool penyiramanRequest = false;
+bool lampuRequest      = false;
 
 // Untuk deteksi perubahan request / jadwal (edge trigger)
 bool lastPembersihRequest = false;
@@ -140,6 +149,12 @@ int jadwalTandonCount = 0;
 
 JadwalEntry jadwalPembersih[MAX_JADWAL_ENTRIES];
 int jadwalPembersihCount = 0;
+
+JadwalEntry jadwalPenyiraman[MAX_JADWAL_ENTRIES];
+int jadwalPenyiramanCount = 0;
+
+JadwalEntry jadwalLampu[MAX_JADWAL_ENTRIES];
+int jadwalLampuCount = 0;
 
 unsigned long lastScheduleFetch = 0;
 int scheduleFetchIndex = 0;
@@ -255,7 +270,7 @@ void updateSemuaJadwal() {
     int* countPtr;
     int maxCount;
   };
-  FetchTarget targets[2];
+  FetchTarget targets[4];
   int n = 0;
 
   if (tandonMode == "SCHEDULE") {
@@ -263,6 +278,12 @@ void updateSemuaJadwal() {
   }
   if (pembersihMode == "SCHEDULE") {
     targets[n++] = { "/jadwal_pembersih", jadwalPembersih, &jadwalPembersihCount, MAX_JADWAL_ENTRIES };
+  }
+  if (penyiramanMode == "SCHEDULE") {
+    targets[n++] = { "/jadwal_penyiraman", jadwalPenyiraman, &jadwalPenyiramanCount, MAX_JADWAL_ENTRIES };
+  }
+  if (lampuMode == "SCHEDULE") {
+    targets[n++] = { "/jadwal_lampu", jadwalLampu, &jadwalLampuCount, MAX_JADWAL_ENTRIES };
   }
 
   if (n == 0) return;  // tidak ada device dalam mode SCHEDULE -> skip total
@@ -520,18 +541,13 @@ void kontrolPembersih() {
   }
 }
 
-// 3. Penyiraman (mode MANUAL, REQUEST, SCHEDULE)
+// 3. Penyiraman (mode MANUAL, SCHEDULE)
 void kontrolPenyiraman() {
   if (penyiramanMode == "MANUAL") {
     statusPenyiraman = setPump(POMPA_PENYIRAMAN, penyiramanRequest);
-
-  } else if (penyiramanMode == "REQUEST") {
-    // TODO: menerima pesan dari ESP greenhouse
+  } else if (penyiramanMode == "SCHEDULE") {
+    penyiramanRequest = isWithinJadwalList(jadwalPenyiraman, jadwalPenyiramanCount);
     statusPenyiraman = setPump(POMPA_PENYIRAMAN, penyiramanRequest);
-
-  } else {
-    // Fallback keamanan.
-    statusPenyiraman = setPump(POMPA_PENYIRAMAN, false);
   }
 
   publishStatus(topic_penyiraman_status, statusPenyiraman, lastStatusPenyiraman,
@@ -540,6 +556,24 @@ void kontrolPenyiraman() {
   if (statusPenyiraman.indexOf("\"REJECTED\"") >= 0) {
     penyiramanRequest = false;
     client.publish(topic_penyiraman_set, "OFF", true);
+  }
+}
+
+// 4. Lampu (mode MANUAL, SCHEDULE)
+void kontrolLampu() {
+  if (lampuMode == "MANUAL") {
+    statusLampu = setPump(RELAY_LAMPU, lampuRequest);
+  } else if (lampuMode == "SCHEDULE") {
+    lampuRequest = isWithinJadwalList(jadwalLampu, jadwalLampuCount);
+    statusLampu = setPump(RELAY_LAMPU, lampuRequest);
+  }
+
+  publishStatus(topic_lampu_status, statusLampu, lastStatusLampu,
+                "/history/lampu", "lampu");
+
+  if (statusLampu.indexOf("\"REJECTED\"") >= 0) {
+    lampuRequest = false;
+    client.publish(topic_lampu_set, "OFF", true);
   }
 }
 
@@ -569,8 +603,14 @@ void callback(char* topic, byte* payload, unsigned int length) {
   } else if (t == topic_penyiraman_set) {
     penyiramanRequest = (message == "ON");
   } else if (t == topic_penyiraman_mode) {
-    if (message == "MANUAL" || message == "REQUEST" ) {
+    if (message == "MANUAL" || message == "SCHEDULE") {
       penyiramanMode = message;
+    }
+  } else if (t == topic_lampu_set) {
+    lampuRequest = (message == "ON");
+  } else if (t == topic_lampu_mode) {
+    if (message == "MANUAL" || message == "SCHEDULE") {
+      lampuMode = message;
     }
   }
 }
@@ -590,6 +630,8 @@ void reconnect() {
     client.subscribe(topic_pembersih_mode);
     client.subscribe(topic_penyiraman_set);
     client.subscribe(topic_penyiraman_mode);
+    client.subscribe(topic_lampu_set);
+    client.subscribe(topic_lampu_mode);
 
     client.publish(topic_tandon_status, statusTandon.c_str(), true);
     client.publish(topic_tandon_mode, tandonMode.c_str(), true);
@@ -597,6 +639,8 @@ void reconnect() {
     client.publish(topic_pembersih_mode, pembersihMode.c_str(), true);
     client.publish(topic_penyiraman_status, statusPenyiraman.c_str(), true);
     client.publish(topic_penyiraman_mode, penyiramanMode.c_str(), true);
+    client.publish(topic_lampu_status, statusLampu.c_str(), true);
+    client.publish(topic_lampu_mode, lampuMode.c_str(), true);
   }
 }
 
@@ -611,9 +655,11 @@ void setup() {
   pinMode(POMPA_TANDON, OUTPUT);
   pinMode(POMPA_PENYIRAMAN, OUTPUT);
   pinMode(RELAY_PEMBERSIH, OUTPUT);
+  pinMode(RELAY_LAMPU, OUTPUT);
   digitalWrite(POMPA_TANDON, LOW);
   digitalWrite(POMPA_PENYIRAMAN, LOW);
   digitalWrite(RELAY_PEMBERSIH, LOW);
+  digitalWrite(RELAY_LAMPU, LOW);
 
   panelServo.attach(PIN_SERVO);
   panelServo.write(90);
@@ -656,6 +702,7 @@ void loop() {
   kontrolTandon();
   kontrolPembersih();
   kontrolPenyiraman();
+  kontrolLampu();
 
   String payload = "{";
   payload += "\"vPanel\":" + String(vPanel, 2) + ",";

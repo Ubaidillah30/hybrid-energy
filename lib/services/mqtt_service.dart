@@ -18,7 +18,11 @@ class PompaMode {
 
   // Pompa Distribusi Penyiraman
   static const String penyiramanManual = 'MANUAL';
-  static const String penyiramanRequest = 'REQUEST';
+  static const String penyiramanJadwal = 'SCHEDULE';
+
+  // Lampu Penerangan
+  static const String lampuManual = 'MANUAL';
+  static const String lampuJadwal = 'SCHEDULE';
 }
 
 /// Service untuk komunikasi MQTT ke broker publik `broker.emqx.io`.
@@ -55,6 +59,10 @@ class MqttService {
   static const String topicPenyiramanMode = 'pompa-cerdas/penyiraman/mode';
   static const String topicPenyiramanStatus = 'pompa-cerdas/penyiraman/status';
 
+  static const String topicLampuSet = 'pompa-cerdas/lampu/set';
+  static const String topicLampuMode = 'pompa-cerdas/lampu/mode';
+  static const String topicLampuStatus = 'pompa-cerdas/lampu/status';
+
   MqttServerClient? _client;
 
   final StreamController<MonitoringData> _dataCtrl =
@@ -65,12 +73,15 @@ class MqttService {
       StreamController<PumpStatus>.broadcast();
   final StreamController<PumpStatus> _penyiramanStatusCtrl =
       StreamController<PumpStatus>.broadcast();
+  final StreamController<PumpStatus> _lampuStatusCtrl =
+      StreamController<PumpStatus>.broadcast();
   final StreamController<bool> _connectionCtrl = StreamController<bool>.broadcast();
 
   Stream<MonitoringData> get dataStream => _dataCtrl.stream;
   Stream<PumpStatus> get tandonStatusStream => _tandonStatusCtrl.stream;
   Stream<PumpStatus> get pembersihStatusStream => _pembersihStatusCtrl.stream;
   Stream<PumpStatus> get penyiramanStatusStream => _penyiramanStatusCtrl.stream;
+  Stream<PumpStatus> get lampuStatusStream => _lampuStatusCtrl.stream;
   Stream<bool> get connectionStream => _connectionCtrl.stream;
 
   bool get isConnected =>
@@ -123,6 +134,7 @@ class MqttService {
     _client?.subscribe(topicTandonStatus, MqttQos.atMostOnce);
     _client?.subscribe(topicPembersihStatus, MqttQos.atMostOnce);
     _client?.subscribe(topicPenyiramanStatus, MqttQos.atMostOnce);
+    _client?.subscribe(topicLampuStatus, MqttQos.atMostOnce);
   }
 
   void _onMessage(List<MqttReceivedMessage<MqttMessage>> event) {
@@ -144,6 +156,9 @@ class MqttService {
             break;
           case topicPenyiramanStatus:
             _penyiramanStatusCtrl.add(PumpStatus.fromJsonString(payload));
+            break;
+          case topicLampuStatus:
+            _lampuStatusCtrl.add(PumpStatus.fromJsonString(payload));
             break;
         }
       } catch (_) {
@@ -173,6 +188,10 @@ class MqttService {
   // ================= Pompa Distribusi Penyiraman =================
   void setPenyiraman(bool on) => _publish(topicPenyiramanSet, on ? 'ON' : 'OFF');
   void setPenyiramanMode(String mode) => _publish(topicPenyiramanMode, mode);
+
+  // ================= Lampu Penerangan =================
+  void setLampu(bool on) => _publish(topicLampuSet, on ? 'ON' : 'OFF');
+  void setLampuMode(String mode) => _publish(topicLampuMode, mode);
 
   void disconnect() => _client?.disconnect();
 }
